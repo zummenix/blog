@@ -1,0 +1,122 @@
+{#
+  A simple, reusable horizontal bar chart rendered as inline SVG.
+
+  Usage (from a template or page content):
+
+    {% set points = [
+        { "label": "model-a", "min": 20, "max": 25 },
+        { "label": "model-b", "min": 30, "max": 35 },
+    ] %}
+    {{<charts.simple_horizontal_bar_chart points={points} unit="tok/s" note="My own numbers." />}}
+
+  Parameters:
+    points    - array of { label: string, min: number, max: number, color: string = palette[i] }
+                objects; `color` is any CSS color and is used for both the bar and the
+                legend swatch (falls back to the built-in palette when omitted)
+    unit      - optional unit caption placed beside the last axis tick (e.g. "tok/s")
+    note      - optional footnote rendered below the legend
+    scale_max - optional explicit axis maximum; when omitted (0) it is
+                auto-computed as the next multiple of 10 above the largest
+                `max`. The axis is never below 10 and never narrower than
+                the data, so `scale_max` can only widen it.
+
+  Bars are rounded on the right end only (they are anchored to the axis),
+  carry a subtle light-to-dark horizontal sheen via a shared #bar-sheen
+  gradient overlay
+  (the same id is reused when the chart is embedded multiple times; the
+  gradient is identical, so duplicate ids are harmless), and each row exposes
+  a native tooltip via <title>. The SVG carries role="img", so every label,
+  range and unit is also folded into the aria-label for screen readers.
+  See style.scss for the card frame, hover effects and the legend/label
+  typography.
+
+  Note: whitespace control ({%- -%}) is required everywhere so the rendered
+  output contains no blank lines — otherwise the Markdown parser would split
+  the HTML block and wrap SVG elements in <p> tags.
+#}
+{% component charts.simple_horizontal_bar_chart(points, unit: string = "", note: string = "", scale_max: integer = 0) %}
+{%- set palette = ["#539bf5", "#57ab5a", "#b083f0", "#c69026", "#f0883e", "#db61a2"] -%}
+{%- set plot_x = 4 -%}
+{%- set plot_w = 580 -%}
+{%- set chart_w = 640 -%}
+{%- set row_h = 40 -%}
+{%- set bar_h = 22 -%}
+{%- set top = 14 -%}
+{%- set_global data_max = 0 -%}
+{%- for p in points -%}
+{%- if p.max > data_max -%}
+{%- set_global data_max = p.max -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set axis_max = ((data_max + 9) // 10) * 10 -%}
+{%- if axis_max < data_max -%}
+{%- set axis_max = axis_max + 10 -%}
+{%- endif -%}
+{%- if scale_max > 0 -%}
+{%- if scale_max > axis_max -%}
+{%- set axis_max = scale_max -%}
+{%- endif -%}
+{%- endif -%}
+{%- if axis_max < 10 -%}
+{%- set axis_max = 10 -%}
+{%- endif -%}
+{%- set tick_step = axis_max // 5 -%}
+{%- set axis_y = top + (points | length) * row_h -%}
+{%- set chart_h = axis_y + 24 -%}
+{%- set_global aria_points = "" -%}
+{%- for p in points -%}
+{%- set p_val = p.min if p.min == p.max else p.min ~ "–" ~ p.max -%}
+{%- set p_sep = "; " if not loop.first else "" -%}
+{%- set p_unit = " " ~ unit if unit else "" -%}
+{%- set_global aria_points = aria_points ~ p_sep ~ p.label ~ " " ~ p_val ~ p_unit -%}
+{%- endfor -%}
+{%- set aria_label = "Horizontal bar chart" -%}
+{%- if aria_points -%}
+{%- set aria_label = aria_label ~ ": " ~ aria_points -%}
+{%- endif -%}
+<div class="bar-chart">
+<svg viewBox="0 0 {{ chart_w }} {{ chart_h }}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{{ aria_label }}">
+<defs>
+<linearGradient id="bar-sheen" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#ffffff" stop-opacity="0.56" />
+<stop offset="0.55" stop-color="#ffffff" stop-opacity="0.12" />
+<stop offset="1" stop-color="#000000" stop-opacity="0.02" />
+</linearGradient>
+</defs>
+{%- for k in range(end=(axis_max // tick_step) + 1) %}
+{%- set tick_x = plot_x + k * tick_step * plot_w / axis_max %}
+<line class="grid" x1="{{ tick_x }}" y1="{{ top - 8 }}" x2="{{ tick_x }}" y2="{{ axis_y }}" stroke="currentColor" stroke-opacity="0.10" />
+<text class="tick" x="{{ tick_x }}" y="{{ axis_y + 16 }}" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.7">{{ k * tick_step }}</text>
+{%- endfor %}
+<line class="axis" x1="{{ plot_x }}" y1="{{ axis_y }}" x2="{{ plot_x + plot_w }}" y2="{{ axis_y }}" stroke="currentColor" stroke-opacity="0.35" />
+{%- if unit %}
+<text class="unit" x="{{ plot_x + plot_w + 12 }}" y="{{ axis_y + 16 }}" text-anchor="start" font-size="11" fill="currentColor" fill-opacity="0.7">{{ unit }}</text>
+{%- endif %}
+{%- for p in points %}
+{%- set bar_y = top + loop.index0 * row_h + (row_h - bar_h) / 2 %}
+{%- set bar_color = p?.color or palette[loop.index0 % (palette | length)] %}
+{%- set bar_w = p.max * plot_w / axis_max %}
+{%- set bar_r = 5 %}
+{%- if bar_w < bar_r %}
+{%- set bar_r = bar_w %}
+{%- endif %}
+{%- set val = p.min if p.min == p.max else p.min ~ "–" ~ p.max %}
+{%- set bar_d = "M" ~ plot_x ~ " " ~ bar_y ~ " H" ~ (plot_x + bar_w - bar_r) ~ " Q" ~ (plot_x + bar_w) ~ " " ~ bar_y ~ " " ~ (plot_x + bar_w) ~ " " ~ (bar_y + bar_r) ~ " V" ~ (bar_y + bar_h - bar_r) ~ " Q" ~ (plot_x + bar_w) ~ " " ~ (bar_y + bar_h) ~ " " ~ (plot_x + bar_w - bar_r) ~ " " ~ (bar_y + bar_h) ~ " H" ~ plot_x ~ " Z" %}
+<g class="bar-row">
+<title>{{ p.label }} — {{ val }}{% if unit %} {{ unit }}{% endif %}</title>
+<path class="bar" d="{{ bar_d }}" fill="{{ bar_color }}" />
+<path class="bar" d="{{ bar_d }}" fill="url(#bar-sheen)" />
+<text class="bar-value" x="{{ plot_x + bar_w + 8 }}" y="{{ bar_y + bar_h / 2 + 4 }}" font-size="12" fill="currentColor" fill-opacity="0.9">{{ val }}</text>
+</g>
+{%- endfor %}
+</svg>
+<div class="bar-chart-legend">
+{%- for p in points %}
+<span class="bar-chart-legend-item"><span class="bar-chart-swatch" style="background-color: {{ p?.color or palette[loop.index0 % (palette | length)] }}; background-image: linear-gradient(to right, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.12))"></span>{{ p.label }}</span>
+{%- endfor %}
+</div>
+{%- if note %}
+<p class="bar-chart-note">{{ note }}</p>
+{%- endif %}
+</div>
+{%- endcomponent charts.simple_horizontal_bar_chart %}
