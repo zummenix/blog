@@ -3,7 +3,7 @@ title = "Disable Spotlight and life without it"
 description = "mds_store uses a lot of cpu indexing files for Spotlight (most likely just stuck)"
 date = 2024-12-02
 [taxonomies]
-tags = ["macos", "bash", "shorts"]
+tags = ["macos", "bash"]
 +++
 
 I've recently noticed that the `mds_stores` process on my Mac is consuming a
